@@ -1,8 +1,12 @@
 
-\documentclass[sigconf,nonacm,balance=false]{../template/acmart}
+\documentclass[sigconf,nonacm,balance=false]{../../template/acmart}
 
 \settopmatter{authorsperrow=4}
 \setcopyright{none}
+
+\newcommand{\milestonelink}[2]{%
+  \href{https://laurierke.github.io/bread-tea-bowen-jaewoo-engine-CS284/#1}{\textcolor{ACMDarkBlue}{#2}}%
+}
 
 \newcommand{\patchpanel}[4]{%
   \begin{minipage}[t]{#1}
@@ -16,7 +20,13 @@
 \begin{document}
 
 \title{GameSplat}
-\subtitle{CS 284 Milestone Report}
+\subtitle{CS 284 Milestone Report\texorpdfstring{\\[0.35em]
+  {\normalfont\small
+    \milestonelink{}{Proposal Webpage}\quad
+    \milestonelink{milestone/slides.pdf}{Slides}\quad
+    \milestonelink{milestone/paper.pdf}{Paper}\quad
+    \milestonelink{milestone/video.mp4}{Video}%
+  }}{}}
 
 \author{Jonathan Cao}
 \affiliation{\institution{UC Berkeley}\city{Berkeley}\state{California}\country{USA}}
@@ -56,7 +66,10 @@ We train a fixed-pose Splatfacto baseline~\cite{splatfacto} and run our refineme
 First, we match RootSIFT~\cite{rootsift} keypoints across overlapping training images to track the same scene point from several camera positions.
 We triangulate each track using the known camera poses and attach its feature descriptor to the resulting 3D landmark.
 To find repeated textures, we look for landmarks in different parts of the scene with similar descriptors, then check whether their neighbors match too.
-For each candidate pair, we fit a rotation, scale, and translation that maps the better-sampled patch's landmarks onto the receiving patch's landmarks.
+For each candidate pair, we fit a rotation, scale, and translation to align the two sets of landmarks.
+We estimate texture resolution at each landmark using the training view where the surrounding texture spans the most pixels.
+We choose the higher-resolution patch as the donor if its estimated resolution is at least 18\% higher, based on the median ratio across matched landmarks.
+The other patch is the receiver.
 We verify the mapping by projecting the transformed landmarks into reserved training views and checking for nearby keypoints with similar descriptors.
 
 To identify the Gaussians for a patch, we first shortlist splats whose centers are near its landmarks in 3D.
@@ -64,7 +77,7 @@ In several training views, we project the landmarks and use their convex hull as
 We estimate each splat's contribution by measuring how sensitive the rendered pixels are to its base color, both inside the mask and across the full image.
 We keep splats that contribute inside the mask in at least two views and whose contribution inside the masks is at least 72\% of their total across the sampled views.
 
-For texture refinement, we use the landmark alignment to place low-opacity copies of the selected splats from the better-sampled patch into the receiving patch.
+For texture refinement, we use the landmark alignment to place low-opacity copies of the selected donor splats into the receiving patch.
 We keep copies that reduce rendering error on reserved training views, then refine the receiving patch.
 We compare this with Gaussian unioning based on \emph{Splat and Replace}~\cite{splat-and-replace}.
 For a verified match, we take the union of both patches' aligned splats, replace each patch with a copy of the template, and fit the copies jointly.
@@ -84,14 +97,13 @@ The pipeline exports PLYs and flythroughs.
 
 For splat transfer and Gaussian unioning, we refined the 30,000-step Splatfacto baseline for 2,000 steps and froze splats outside the edited patches.
 
-For splat transfer, the receiver-only control trained the same original splats in the receiving patches on the same schedule to measure what the added splats contribute.
-Ordinary whole-scene training shows what the same budget achieves across the scene.
+Receiver-only patch refinement trains the same original splats in the receiving patches on the same schedule, so we can measure what the added splats contribute.
 For Gaussian unioning, the control fit each patch's original splats independently with the same crops, loss, and schedule to test whether sharing a template helps.
 
 \begin{table}[H]
-  \caption{Mean patch PSNR (dB) on held-out views.
+  \caption{Mean patch PSNR (dB) on held-out views where the evaluated patch is visible, using only pixels inside its projected mask.
   Splat transfer is scored on its receiving patches and unioning on both patches of its matched pair.
-  All rows within each block use the same masks.}
+  Both blocks use the same baseline checkpoint, and all rows within each block use the same masks.}
   \label{tab:patch-psnr}
   \centering
   \begin{tabular*}{\columnwidth}{@{}l@{\extracolsep{\fill}}rr@{}}
@@ -100,8 +112,7 @@ For Gaussian unioning, the control fit each patch's original splats independentl
     \midrule
     \multicolumn{3}{@{}l}{\textit{Splat transfer experiment}} \\
     Original baseline & 34.99 & 34.65 \\
-    Receiver-only training & 35.47 & 35.21 \\
-    Whole-scene training & 35.87 & 35.30 \\
+    Receiver-only patch refinement & 35.47 & 35.21 \\
     Splat transfer & 35.88 & 35.69 \\
     \addlinespace
     \multicolumn{3}{@{}l}{\textit{Gaussian unioning experiment}} \\
@@ -112,7 +123,7 @@ For Gaussian unioning, the control fit each patch's original splats independentl
   \end{tabular*}
 \end{table}
 
-Splat transfer improved patch PSNR over the baseline and both controls, with a 0.48~dB test gain over receiver-only training.
+Splat transfer improved patch PSNR over the original baseline and gained 0.48~dB on the test set over receiver-only patch refinement.
 Gaussian unioning scored below the baseline and independent patch refinement on both splits.
 Both methods changed full-frame PSNR by less than 0.01~dB from the baseline.
 
