@@ -40,8 +40,8 @@
 \begin{teaserfigure}
   \centering
   \includegraphics[width=\textwidth]{figures/pipeline.pdf}
-  \caption{GameSplat pipeline from calibrated frames to local texture refinement.}
-  \Description{Five steps show MineSplat capture, a fixed-pose Splatfacto baseline, repeated-patch matching, donor splat transfer, and further training with splats outside the receiving patch frozen.}
+  \caption{GameSplat pipeline from images with known camera poses to texture refinement.}
+  \Description{Five steps show MineSplat capture, a Splatfacto baseline, repeated-patch matching, donor splat transfer, and further training with splats outside the receiving patch frozen.}
   \label{fig:gamesplat-pipeline}
 \end{teaserfigure}
 
@@ -54,42 +54,40 @@ Our original plan was to build an end-to-end pipeline from raw gameplay recordin
 After proposal feedback, we set aside the raw-footage pipeline and made texture reuse the focus of the project.
 Repeated textures are common in games.
 We test whether a well-observed patch can improve reconstruction of a poorly observed copy of the same texture.
-We chose Minecraft for our experiments because we can readily capture clean frames with accurate camera poses.
-Under the revised plan, we've built the texture-matching and refinement pipeline and run the first controlled comparisons.
+We chose Minecraft for our experiments because we can capture clean images with accurate camera poses.
+Under the revised plan, we've built the texture-matching and refinement pipeline and run preliminary experiments.
 
 \section*{Work Completed}
 
-We capture our inputs with MineSplat~\cite{minesplat}, a Minecraft mod that records clean frames and exports their calibrated camera poses.
-We use 1,944 frames for training and separate sets of 324 frames each for validation and final testing.
-We train a fixed-pose Splatfacto baseline~\cite{splatfacto} and run our refinement experiments on Modal GPUs.
+We capture our inputs with MineSplat~\cite{minesplat}, a Minecraft mod that captures clean images and exports their calibrated camera poses.
+We use 1,944 images for training, 324 for validation, and another 324 for testing.
+We train a Splatfacto baseline~\cite{splatfacto} and run our refinement experiments on Modal GPUs.
 
-First, we match RootSIFT~\cite{rootsift} keypoints across overlapping training images to track the same scene point from several camera positions.
-We triangulate each track using the known camera poses and attach its feature descriptor to the resulting 3D landmark.
-To find repeated textures, we look for landmarks in different parts of the scene with similar descriptors, then check whether their neighbors match too.
-For each candidate pair, we fit a rotation, scale, and translation to align the two sets of landmarks.
-We estimate texture resolution at each landmark using the training view where the surrounding texture spans the most pixels.
-We choose the higher-resolution patch as the donor if its estimated resolution is at least 18\% higher, based on the median ratio across matched landmarks.
-The other patch is the receiver.
-We verify the mapping by projecting the transformed landmarks into reserved training views and checking for nearby keypoints with similar descriptors.
+We compare RootSIFT descriptors~\cite{rootsift} to match features across overlapping training images, then use the camera poses to locate those features in 3D.
+We find repeated patches by looking for groups of these 3D landmarks with similar descriptors and layouts in different parts of the scene.
+We align each pair in 3D and verify it on a separate set of training images.
+The patch with higher estimated texture resolution becomes the donor, and the other becomes the receiver.
 
-To identify the Gaussians for a patch, we first shortlist splats whose centers are near its landmarks in 3D.
-In several training views, we project the landmarks and use their convex hull as a patch mask.
-We estimate each splat's contribution by measuring how sensitive the rendered pixels are to its base color, both inside the mask and across the full image.
+To find a patch's splats, we start with those whose centers are near its 3D landmarks.
+We project the landmarks into several training images and use their convex hull as a mask.
+We estimate each splat's contribution by measuring how much changing its base color would affect pixels inside the mask and across the full image.
 We keep splats that contribute inside the mask in at least two views and whose contribution inside the masks is at least 72\% of their total across the sampled views.
 
-For texture refinement, we use the landmark alignment to place low-opacity copies of the selected donor splats into the receiving patch.
-We keep copies that reduce rendering error on reserved training views, then refine the receiving patch.
+For texture refinement, we use the alignment to place low-opacity copies of the donor splats in the receiving patch.
+We keep the transfer if the added splats reduce rendering error on training images set aside for this check.
+We then train the receiving patch further.
 We compare this with Gaussian unioning based on \emph{Splat and Replace}~\cite{splat-and-replace}.
-For a verified match, we take the union of both patches' aligned splats, replace each patch with a copy of the template, and fit the copies jointly.
-The pipeline exports PLYs and flythroughs.
+We combine the aligned splats from both patches into one template and replace each patch with a copy of that template.
+We train the copies together.
+The pipeline exports PLY files and flythrough videos.
 
 \begin{figure}[H]
   \centering
   \patchpanel{.48\linewidth}{Better-sampled patch}{donor}{16mm}\hfill
   \patchpanel{.48\linewidth}{Receiving patch}{receiver}{16mm}
-  \caption{The full frames (top) locate the better-sampled and receiving patches.
+  \caption{The full images (top) show where the donor and receiving patches are.
   The zoomed crops (bottom) show the matched stone-brick texture.}
-  \Description{Two columns with a boxed full frame above each zoomed feature patch.}
+  \Description{Two columns with a box in each full image and a close-up of the marked patch below.}
   \label{fig:matched-features}
 \end{figure}
 
@@ -97,8 +95,8 @@ The pipeline exports PLYs and flythroughs.
 
 For splat transfer and Gaussian unioning, we refined the 30,000-step Splatfacto baseline for 2,000 steps and froze splats outside the edited patches.
 
-Receiver-only patch refinement trains the same original splats in the receiving patches on the same schedule, so we can measure what the added splats contribute.
-For Gaussian unioning, the control fit each patch's original splats independently with the same crops, loss, and schedule to test whether sharing a template helps.
+For receiver-only patch refinement, we ran the same training schedule using only the original splats in the receiving patches.
+For the unioning control, we refined the original splats in each patch separately, using the same image crops, loss, and training schedule as in the unioning run.
 
 \begin{table}[H]
   \caption{Mean patch PSNR (dB) on held-out views where the evaluated patch is visible, using only pixels inside its projected mask.
@@ -125,11 +123,12 @@ For Gaussian unioning, the control fit each patch's original splats independentl
 
 Splat transfer improved patch PSNR over the original baseline and gained 0.48~dB on the test set over receiver-only patch refinement.
 Gaussian unioning scored below the baseline and independent patch refinement on both splits.
-Both methods changed full-frame PSNR by less than 0.01~dB from the baseline.
+Both methods changed full-image PSNR by less than 0.01~dB from the baseline.
 
-\emph{Splat and Replace} combines repeated objects so one copy can supply geometry occluded in another~\cite{splat-and-replace}.
-A better-sampled texture match mainly reveals finer surface detail, which we suspect overlapping splats in the union obscure.
-We use donor splats only for initialization and let the copies diverge from the donor as they fit the receiver's views.
+We suspect Gaussian unioning hurt because overlapping splats from the two patches blurred fine texture detail.
+In \emph{Splat and Replace}, combining repeated objects can fill in geometry hidden in one instance~\cite{splat-and-replace}.
+Our baseline already reconstructs the surfaces in both patches, so the donor's main role is to add texture detail.
+We use donor splats only as a starting point, so the copies can adapt to the receiving patch during training.
 
 We ran a separate experiment with many more images at higher resolution and saw little gain over the starting Splatfacto reconstruction.
 We suspect the baseline had already captured much of the texture detail.
@@ -141,7 +140,7 @@ We suspect the baseline had already captured much of the texture detail.
   \patchpanel{.31\linewidth}{Splat transfer}{refined}{17mm}
   \caption{The held-out reference, Splatfacto baseline, and splat-transfer render share a camera pose.
   The top row boxes the receiving patch, and the bottom row shows the same crop in all three views.}
-  \Description{Three columns showing boxed full frames above zoomed views of the same patch.}
+  \Description{Three columns showing the full images with the patch marked and a close-up below each image.}
   \label{fig:held-out-comparison}
 \end{figure}
 
@@ -149,11 +148,11 @@ We suspect the baseline had already captured much of the texture detail.
 
 We've already tested using donor color and geometry to initialize the receiver, then refining it with the standard image loss.
 We'll keep the donor fixed in every variant and compare initialization alone with continued donor guidance.
-The guided runs start from the same initialization and add a loss that penalizes deviations from the transferred donor values during refinement.
+The guided runs start from the same initialization and add a penalty during training when the copies drift from the donor values.
 We'll test both approaches with color alone and with color plus geometry, using the same patch pairs and refinement budget with appropriate controls.
 
 We'll repeat the study across more Minecraft scenes to see how consistently texture reuse improves reconstruction.
-We'll also test sparser or lower-resolution inputs, where the baseline recovers less detail and a well-observed repeat may yield larger gains.
+We'll also test sparser or lower-resolution inputs to see whether texture reuse helps more when the baseline captures less detail.
 We'll measure patch PSNR and pixel-weighted error on held-out views.
 
 \bibliographystyle{ACM-Reference-Format}
