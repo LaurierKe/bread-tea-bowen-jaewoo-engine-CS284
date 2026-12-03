@@ -1,5 +1,8 @@
 /milestone/paper/main.*
 !/milestone/paper/main.tex
 !/milestone/paper/main.pdf
+/final/paper/main.*
+!/final/paper/main.tex
+!/final/paper/main.pdf
 /template
 .DS_Store

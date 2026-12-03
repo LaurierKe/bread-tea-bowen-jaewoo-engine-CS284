@@ -1,0 +1,254 @@
+\IfFileExists{../../template/acmart.cls}{%
+  \documentclass[sigconf,nonacm,balance=false]{../../template/acmart}%
+}{%
+  \documentclass[sigconf,nonacm,balance=false]{acmart}%
+}
+
+\usepackage{pgfplots}
+\usepackage{balance,needspace}
+\pgfplotsset{compat=1.18}
+\settopmatter{authorsperrow=4}
+\setcounter{dbltopnumber}{2}
+\setcopyright{none}
+
+\newcommand{\GameSplatSite}{https://laurierke.github.io/bread-tea-bowen-jaewoo-engine-CS284/}
+\newcommand{\GameSplatCode}{https://github.com/Jameson-L/cs284}
+\newcommand{\projectlink}[2]{\href{#1}{\textcolor{ACMDarkBlue}{#2}}}
+\newcommand{\projectasset}[2]{\projectlink{\GameSplatSite#1}{#2}}
+
+\newcommand{\viewpanel}[4]{%
+  \begin{minipage}[t]{#1}
+    \centering\footnotesize
+    \strut#2\par\smallskip
+    \includegraphics[width=\linewidth]{figures/#3-frame.png}\par\smallskip
+    \includegraphics[height=#4]{figures/#3-patch.png}
+  \end{minipage}%
+}
+\newcommand{\resultpanel}[4]{%
+  \begin{minipage}[b]{#1}
+    \centering\footnotesize
+    \includegraphics[width=\linewidth,height=83pt,keepaspectratio]{figures/#2}\par\smallskip
+    \strut#3\par\strut#4
+  \end{minipage}%
+}
+
+\begin{document}
+
+\title{GameSplat: Repeated Texture Transfer for Gaussian Splatting}
+\subtitle{\texorpdfstring{%
+  {\normalfont\small
+    \projectasset{}{Project Webpage}\quad
+    \projectasset{final/slides.pdf}{Slides}\quad
+    \projectasset{final/paper/main.pdf}{Paper}\quad
+    \projectasset{final/video.mp4}{Video}\quad
+    \projectlink{\GameSplatCode}{Code}%
+  }}{}}
+
+\author{Jonathan Cao}
+\affiliation{\institution{UC Berkeley}\city{Berkeley}\state{California}\country{USA}}
+\author{Laurier Ke}
+\affiliation{\institution{UC Berkeley}\city{Berkeley}\state{California}\country{USA}}
+\author{Justin Lee}
+\affiliation{\institution{UC Berkeley}\city{Berkeley}\state{California}\country{USA}}
+\author{Jameson Liu}
+\affiliation{\institution{UC Berkeley}\city{Berkeley}\state{California}\country{USA}}
+
+\begin{abstract}
+Repeated textures are common in games. GameSplat uses this repetition as a prior for 3D Gaussian splatting. We test whether a well-observed patch can improve reconstruction of a poorly observed copy of the same texture.
+We triangulate features from calibrated images to find repeated patches and select their splats. We compare base-color transfer with copying aligned Gaussians and sweep the weight of a regularization term that penalizes deviation from the transferred parameters.
+In one Minecraft scene, copying Gaussians with zero weight on this term gave the largest validation gain over local refinement alone. Test patch peak signal-to-noise ratio (PSNR) rose by 0.61~dB over the starting reconstruction and 0.24~dB over refining the original splats for the same number of updates.
+Gains were smaller with sparser inputs and persisted on a second scene. A shared Gaussian template lowered patch PSNR relative to the starting reconstruction and independent fitting.
+Code is available at \projectlink{\GameSplatCode}{\nolinkurl{github.com/Jameson-L/cs284}}.
+\end{abstract}
+
+\keywords{3D Gaussian splatting, repeated textures, novel view synthesis}
+
+\begin{teaserfigure}
+  \centering
+  \includegraphics[width=\textwidth]{figures/pipeline.pdf}
+  \caption{GameSplat starts with calibrated frames and a Splatfacto reconstruction. It finds repeated patches from the input images, transfers texture detail from the better-sampled patch, and refines the receiving splats. The diagram shows the geometry-and-color transfer.}
+  \Description{Five steps show MineSplat capture, a Splatfacto baseline, repeated-patch matching, donor splat transfer, and further training with splats outside the receiving patch frozen.}
+  \label{fig:pipeline}
+\end{teaserfigure}
+
+\maketitle
+\raggedbottom
+
+\section{Introduction}
+Video games often reuse a single texture asset across many surfaces. A well-observed copy can serve as a prior for reconstructing another copy from in-game images.
+
+For example, two corridor walls can use the same stone-brick texture. If the images show one wall up close and the other from afar, a Gaussian splat reconstruction may blur the distant wall's mortar lines. The nearby wall reveals that detail.
+
+We chose Minecraft for our experiments because we can capture clean images with accurate camera poses. MineSplat~\cite{minesplat} exports both directly from the game. We use two scenes, a Minecraft stronghold (Stronghold) and a recreation of Dawn Winery from \emph{Genshin Impact} (Winery). We train a fixed-pose Splatfacto reconstruction~\cite{splatfacto} and refine it with GameSplat (Fig.~\ref{fig:pipeline}).
+
+\emph{Splat and Replace}~\cite{splat-and-replace} reconstructs repeated objects by fitting a shared template that can fill in occluded parts and recover fine detail. A person must manually label which object instances belong together by clicking once on each instance. The method learns features from 2D segmentation masks. It registers the selected instances using MASt3R to match rendered views and splat depth to lift the matches to 3D. It then fine-tunes the template using views of every instance. Its main evaluation includes standard and regularized 3DGS baselines. Gains over those models can include gains from further training, so we also compare GameSplat with local fitting under the same update budget.
+
+GameSplat addresses repeated surface textures. The same stone-brick texture can appear on structures with different overall shapes, and the correspondence may cover only a small patch. The receiving surface can already have the right shape while its texture is blurred. We automatically find and align these local repeats from calibrated images, then use projected landmark masks to identify the contributing Gaussians. We transfer detail from the better-sampled patch, the donor, and refine its less well-sampled copy, the receiver. We adapt the shared-template stage of \emph{Splat and Replace} as an ablation on these local matches.
+
+\section{Method}
+\subsection{Capture and baseline}
+MineSplat exports RGB images and calibrated poses. We use a colored sparse point cloud as the Splatfacto initialization and keep the supplied cameras fixed throughout training. Our loader accepts Nerfstudio transforms or a COLMAP text model~\cite{colmap} converted to the same convention. In 3D Gaussian splatting~\cite{kerbl2023}, each primitive has a center, three axis scales, an orientation, an opacity, and spherical-harmonic (SH) coefficients for view-dependent RGB. We use Splatfacto with the gsplat rasterizer~\cite{gsplat} to fit these parameters for 30,000 steps. The texture stage uses that checkpoint and exports the revised scene as a Gaussian PLY and a flythrough.
+
+\subsection{Identifying repeated patches}
+\paragraph{Building 3D landmarks.}
+We group views taken from the same position into camera stations and set some stations aside for verification. In the remaining views, we match RootSIFT descriptors~\cite{rootsift} across nearby stations with overlapping views. We keep matches that agree in both directions and satisfy the geometry of the known cameras. We link them into tracks, each describing the same feature across several images. For each track we use the camera rays to triangulate a 3D landmark. We require enough parallax and at least three observations within 2.2 pixels of the projected landmark. The average descriptor across the track describes the landmark's appearance.
+
+\paragraph{Matching and aligning patches.}
+We look for similar landmarks in different parts of the scene, then match the landmarks around them to see if the two groups have the same layout. We fit a 3D similarity transform, which allows rotation, translation, and uniform scaling. We try transforms from groups of three matches and refit the best transform to the matches that agree with it. We estimate sampling density in pixels per unit of scene length at the landmarks. After accounting for alignment scale, we keep a pair if the donor was sampled at least 18\% more densely than the receiver, using the median ratio across matched landmarks.
+
+\begin{figure}[t]
+  \centering
+  \viewpanel{.48\linewidth}{Better-sampled patch}{donor}{14mm}\hfill
+  \viewpanel{.48\linewidth}{Receiving patch}{receiver}{14mm}
+  \caption{Two copies of a matched stone-brick texture in Stronghold. The boxes locate the patches, which the cameras observed at different scales.}
+  \Description{Two Minecraft views locate corresponding stone-brick patches, with the marked regions enlarged below.}
+  \label{fig:repeated}
+\end{figure}
+
+\paragraph{Verifying the match.}
+A pattern such as a row of bricks can suggest several plausible alignments. We project the aligned donor landmarks into images of the receiver from the stations set aside earlier. We check for features with similar descriptors near the predicted pixels and require agreement in at least two of these views. These images are part of the training split, so we can also use them to check whether the transfer improves the reconstruction. Fig.~\ref{fig:repeated} shows a matched pair.
+
+\subsection{Assigning splats to a patch}
+We project the patch landmarks into each view and slightly expand their convex hull to form a mask. We use crops from the discovery views to fit the patches and separate crops from the reserved receiver views to screen transfers. We discard crops with masks that are too small or cover too much of the image. A pair needs enough usable crops on both sides to test a transfer.
+
+We start with small splats centered near the landmarks and exclude nearly transparent splats. To measure their contributions, we render views from different stations with neutral base colors and zero higher SH coefficients. For each candidate splat, we differentiate the sum of RGB with respect to its base color, once inside the mask and once over the valid frame. We assign a splat to the patch if it contributes inside the mask in at least two views and at least 72\% of its total contribution falls inside the masks. We require at least 24 assigned donor splats before testing a transfer.
+
+\subsection{Transferring texture}
+\paragraph{Color only.}
+We transform donor centers into the receiver frame and find the nearest transformed center to each owned receiver splat. If $\mathbf{c}_r$ and $\mathbf{c}_d$ are the corresponding degree-zero SH coefficients, the receiver starts from
+\[
+  \mathbf{c}'_r=(1-a)\mathbf{c}_r+a\mathbf{c}_d,
+\]
+with strength $a$ chosen per patch. This initializes only base color. The receiver's other parameters start from the original reconstruction and are free to move in refinement. The splat count stays fixed.
+
+\paragraph{Geometry and color.}
+We append copies of the donor splats while keeping the original receiver primitives. For a donor center $\boldsymbol\mu$, covariance $\Sigma$, and opacity $\alpha$, the transformed primitive has
+\[
+  \boldsymbol\mu'=sR\boldsymbol\mu+\mathbf{t},\qquad
+  \Sigma'=s^2 R\Sigma R^\top,\qquad
+  \alpha'\approx a\alpha .
+\]
+In Splatfacto's parameterization, we add $\log s$ to the log-scales and left-multiply the donor quaternion by the rotation of $R$. We multiply opacity in alpha space, clamp to $[10^{-6},1-10^{-6}]$, then convert back to logits. We also rotate the directional color, so a receiver-frame direction $\mathbf{v}$ looks up the donor's appearance at $R^\top\mathbf{v}$. We compute the SH coefficient transform by evaluating the original and rotated bases on a fixed set of sphere directions and solving by pseudoinverse. Degree-zero color is invariant under this rotation.
+
+\paragraph{Screening the initialization.}
+We rank the remaining pairs by the baseline's pooled receiver error on reserved crops, weighted by the sampling advantage and crop support. We render each candidate edit at strengths 0.0625, 0.125, 0.25, and 0.5, with 1.0 also tested for Winery. A patch must improve in a strict majority of its reserved crops and reduce their pixel-weighted RGB mean squared error (MSE) by more than 0.5\%. We keep the passing strength with the largest error reduction. We add edits in order of error reduction, skip overlapping receivers, and rerender with all accepted edits present. We remove any edits that fail the same check under the combined render and repeat until the retained set passes.
+
+\subsection{Local refinement and guidance}
+Each transfer and its control continue the same checkpoint for 2,000 Splatfacto updates with the same camera sampling seed, fixed poses, and no densification or pruning. We restore Adam and the learning-rate scheduler, initialize the new rows' moments to zero, and mask both gradients and momentum on frozen rows. The color control optimizes the same original receiver rows as the treatment. The geometry-and-color arm also optimizes the appended rows. Original donor splats and the rest of the scene stay fixed. The controls start from the unedited checkpoint and use the same photometric objective, a mix of RGB $L_1$ and structural dissimilarity (DSSIM), with weight 0.2 on DSSIM.
+
+For each transfer we use
+\[
+  \mathcal{L}=\mathcal{L}_{\rm image}+\lambda\mathcal{L}_{\rm guide}.
+\]
+At $\lambda=0$, donor information is used only for initialization. The guided runs start from the same initialization, and $\mathcal{L}_{\rm guide}$ regularizes the fit toward the transferred parameters. For color transfer we use mean squared error on the blended degree-zero coefficients. For geometry and color the penalty acts on the added splats only. It sums two terms. The first averages the squared coefficient errors of the degree-zero and higher SH groups. The second averages squared errors on center displacement divided by patch radius, log-scale drift, and orientation drift. For orientation we use the smaller squared distance to the target unit quaternion or its negation. Opacities remain free during refinement.
+
+\subsection{Gaussian union ablation}
+We adapt the shared representation from \emph{Splat and Replace}~\cite{splat-and-replace}. For each spatially separated pair with disjoint owned splats, we move the receiver splats into donor coordinates, combine both sets, and replace the two original patches with two copies of the template. The instances share centers, shapes, and opacity in template coordinates. Their SH coefficients combine a shared component with weight 0.8 and an instance-specific component with weight 0.2. We penalize the instance components with $L_1$ and rotate the receiver's directional color with its pose. We fix the similarity scale and optimize the receiver's relative rotation and translation.
+
+We fit the templates jointly against the frozen background using 2,000 updates total. Each update renders one donor or receiver crop. The loss uses squared RGB error inside the hull and penalizes changes from the baseline elsewhere in the crop with half weight. Both arms regularize local parameter changes. The independent-patch control fits each original set of owned Gaussians separately using the same crops, order, loss terms for image error and spill, and step budget. The comparison holds crop supervision and the optimization budget fixed so we can measure what the shared template does on our patches. The published \emph{Splat and Replace} pipeline uses its own instance segmentation and registration and fits the template for 7,000 steps with densification and pruning enabled for part of the fit~\cite{splat-and-replace-supp}. Our union ablation uses the same local alignment and ownership rules as transfer and keeps topology fixed after creating the template.
+
+\section{Experiments}
+\subsection{Evaluation}
+We use one 30,000-step baseline per capture, trained with seed 42. Stronghold has 1,944 training images at $1920\times1080$ and 324 images in each held-out split. Sparse Stronghold uses 972 training images at $960\times540$. Winery is a separate $1920\times1080$ capture with 936 training images and 156 in each held-out split. We use three post-baseline seeds (42, 43, 44). For each seed, we rerun discovery, verification, splat assignment, transfer screening, and refinement. Within a seed, both transfer methods start from the same verified match pool, and all guidance weights for a method use the same screened initialization and receiver control.
+
+We project the selected landmarks into validation and test cameras near supporting training cameras. We score the union of visible patch masks in each image and average the per-view PSNRs for views with at least 32 valid mask pixels. We also report pooled RGB MSE, which weights views by valid mask area, and full-frame PSNR over all held-out views. We compare each arm with the original 30,000-step Splatfacto model and with its seed-matched refinement control. All three models in a comparison use identical scoring masks. The masks can differ between methods and seeds. We choose guidance using the mean validation patch PSNR gain over the matched control. We report means and sample standard deviations of the paired changes across seeds.
+
+\begin{figure*}[t]
+  \centering
+  \input{figures/stronghold-sweep.tex}
+  \caption{Mean Stronghold patch PSNR changes over the original baseline (dashed) and matched refinement control (solid). Each method uses the same selected patches at all guidance weights within a seed. Table~\ref{tab:sweep} gives the sample standard deviations.}
+  \Description{Validation and test plots show color and geometry-and-color transfer over six guidance weights, with a baseline and a control curve for each method.}
+  \label{fig:sweep}
+\end{figure*}
+
+\begin{table*}[t]
+  \caption{Stronghold guidance sweep. Each entry is the mean and sample standard deviation of the patch PSNR change (dB) across three seeds. Each arm and its comparators are scored on identical masks within a seed.}
+  \label{tab:sweep}
+  \centering\footnotesize
+  \begin{tabular*}{\textwidth}{@{}c@{\extracolsep{\fill}}rrrrrrrr@{}}
+    \toprule
+     & \multicolumn{4}{c}{Color only} & \multicolumn{4}{c@{}}{Geometry and color} \\
+    \cmidrule(lr){2-5}\cmidrule(l){6-9}
+     & \multicolumn{2}{c}{vs. baseline} & \multicolumn{2}{c}{vs. control}
+     & \multicolumn{2}{c}{vs. baseline} & \multicolumn{2}{c@{}}{vs. control} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(l){8-9}
+    $\lambda$ & Val. & Test & Val. & Test & Val. & Test & Val. & Test \\
+    \midrule
+    0.0 & $+0.685\pm0.200$ & $+0.573\pm0.208$ & $-0.009\pm0.023$ & $-0.004\pm0.014$ & $+0.698\pm0.257$ & $+0.613\pm0.163$ & $+0.348\pm0.120$ & $+0.236\pm0.163$ \\
+    0.2 & $+0.845\pm0.334$ & $+0.628\pm0.198$ & $+0.150\pm0.183$ & $+0.052\pm0.106$ & $+0.571\pm0.222$ & $+0.519\pm0.138$ & $+0.220\pm0.026$ & $+0.142\pm0.028$ \\
+    0.4 & $+0.856\pm0.353$ & $+0.640\pm0.206$ & $+0.162\pm0.205$ & $+0.064\pm0.127$ & $+0.554\pm0.225$ & $+0.514\pm0.138$ & $+0.204\pm0.028$ & $+0.137\pm0.028$ \\
+    0.6 & $+0.859\pm0.358$ & $+0.646\pm0.210$ & $+0.164\pm0.210$ & $+0.069\pm0.137$ & $+0.541\pm0.222$ & $+0.508\pm0.134$ & $+0.191\pm0.028$ & $+0.131\pm0.032$ \\
+    0.8 & $+0.861\pm0.361$ & $+0.650\pm0.213$ & $+0.166\pm0.214$ & $+0.073\pm0.142$ & $+0.536\pm0.220$ & $+0.506\pm0.136$ & $+0.185\pm0.027$ & $+0.129\pm0.030$ \\
+    1.0 & $+0.863\pm0.364$ & $+0.652\pm0.215$ & $+0.168\pm0.217$ & $+0.075\pm0.146$ & $+0.531\pm0.221$ & $+0.505\pm0.136$ & $+0.180\pm0.028$ & $+0.128\pm0.030$ \\
+    \bottomrule
+  \end{tabular*}
+\end{table*}
+
+\subsection{Stronghold guidance sweep}
+We swept $\lambda$ from 0 to 1 in increments of 0.2 (Fig.~\ref{fig:sweep} and Table~\ref{tab:sweep}). Geometry and color selected 9--12 receivers per seed. It gave its highest mean validation gain at $\lambda=0$ against both the baseline and control. At that weight, test patch PSNR improved by $0.613\pm0.163$~dB over the baseline and $0.236\pm0.163$~dB over matched refinement. At zero guidance, test pooled patch MSE dropped by 7.86\% from the baseline and 1.35\% from matched refinement. Positive weights gave smaller gains and less spread against both the baseline and control. We kept $\lambda=0$ for the robustness tests.
+
+Color transfer selected 5--8 receivers per seed. At $\lambda=0$, test patch PSNR changed by $+0.573\pm0.208$~dB over the baseline and $-0.004\pm0.014$~dB over matched refinement. At its validation-selected weight of 1.0, the gains were $0.652\pm0.215$ and $0.075\pm0.146$~dB, respectively. Matched refinement alone recovered 0.577~dB over the baseline on these masks. Base-color blending retains the original splat footprints, which can span several texture details. Geometry and color can place finer splats at new positions and uses more primitives than its control.
+
+Each method accepts its own set of patches, so the gains summarize different receiver sets. For geometry and color at zero guidance, the mean full-frame gain was 0.0082~dB over the baseline and 0.0014~dB over matched refinement. The edited patches occupy a small part of each frame.
+
+The largest geometry-and-color gain over matched refinement was on a held-out Stronghold view of a stone-brick patch (Fig.~\ref{fig:examples}). At $\lambda=0$, transfer brought out the block pattern and raised patch PSNR by 2.50~dB over matched refinement and 2.59~dB over the baseline.
+
+\begin{figure*}[t]
+  \centering
+  {\small Geometry and color, $\lambda=0$ (seed 43, frame 000876)}\par\smallskip
+  \resultpanel{.26\linewidth}{peak-geometry-context.png}{Held-out view}{}%
+  \hfill\resultpanel{.17\linewidth}{peak-geometry-reference.png}{Reference crop}{}%
+  \hfill\resultpanel{.17\linewidth}{peak-geometry-baseline.png}{30k baseline}{34.28 dB}%
+  \hfill\resultpanel{.17\linewidth}{peak-geometry-control.png}{Matched refinement}{34.38 dB}%
+  \hfill\resultpanel{.17\linewidth}{peak-geometry-transfer.png}{Geometry and color}{36.87 dB}
+  \caption{The largest geometry-and-color gain over matched refinement on Stronghold. The outline marks the scored patch in the held-out view. The four crops show the same patch in the reference, the original Splatfacto model, matched refinement, and geometry-and-color transfer.}
+  \Description{A held-out view locates a stone-brick patch. Four close-ups compare the reference, baseline, matched refinement, and geometry-and-color transfer.}
+  \label{fig:examples}
+\end{figure*}
+
+\subsection{Robustness to sparse inputs and a new scene}
+We used geometry and color with $\lambda=0$ for both robustness tests (Table~\ref{tab:robustness}). For sparse Stronghold we took every other image in the ordered training list, keeping nine views at each of the 108 stations. We halved the image width and height and updated the intrinsics. The held-out camera identities, poses, and initial colored point cloud were preserved. We retrained Splatfacto and rediscovered the pairs using the sparse input.
+
+\begin{table}[t]
+  \caption{Test results for geometry and color at $\lambda=0$ on the selected receiver masks. Entries are means and sample standard deviations across three seeds.}
+  \label{tab:robustness}
+  \centering\footnotesize
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular*}{\columnwidth}{@{}l@{\extracolsep{\fill}}lrr@{}}
+    \toprule
+    Capture & Compared with & $\Delta$PSNR (dB) & $\Delta$Pooled MSE \\
+    \midrule
+    Stronghold & Baseline & $+0.613\pm0.163$ & $-7.86\pm4.61\%$ \\
+     & Control & $+0.236\pm0.163$ & $-1.35\pm4.11\%$ \\
+    \addlinespace
+    Sparse Stronghold & Baseline & $+0.346\pm0.236$ & $-0.62\pm0.37\%$ \\
+     & Control & $+0.136\pm0.100$ & $-0.26\pm0.10\%$ \\
+    \addlinespace
+    Winery & Baseline & $+0.433\pm0.103$ & $-13.33\pm5.18\%$ \\
+     & Control & $+0.266\pm0.057$ & $-6.74\pm1.87\%$ \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+We expected weaker reconstruction of a receiving patch to leave more room for transfer to help. After thinning, the mean gain fell from 0.613 to 0.346~dB over the baseline and from 0.236 to 0.136~dB over matched refinement. A patch needs enough observations to triangulate and verify the repeat and enough receiver coverage to assign splats and screen the edit. Thinning can degrade the starting reconstruction and deprive the matcher of the observations it needs to find or use the receivers that would benefit.
+
+Both settings usually reached the limit of 90 verified pairs per seed. After screening, we compared the selected receiver locations in shared 3D coordinates. We counted two patches as nearby if the distance between their centers was less than 0.65 times the sum of their radii. Only 7 of the 31 patches selected at full resolution were near a patch selected in the sparse run for the same seed (2 of 10, 1 of 9, and 4 of 12). Verification, ownership, and screening can all change which patches pass. The sparse test reduces view count and resolution together, so we cannot attribute the change to either alone.
+
+On Winery we prepared a separate capture with RGB resampled to $1920\times1200$ as needed and center-cropped to $1920\times1080$, updating the intrinsics. The zero-guidance transfer selected 4--7 receivers per seed. Test patch PSNR improved by $0.433\pm0.103$~dB over the baseline and $0.266\pm0.057$~dB over matched refinement. Test pooled patch MSE fell by 13.33\% and 6.74\%, respectively.
+
+\subsection{Gaussian union}
+The union trials used the same verified Stronghold pair pools and coverage checks as the transfer sweep. The union screen selected 13, 14, and 14 pairs with disjoint regions and owned splats. We scored both sides of each pair. Relative to the baseline and independent fitting, respectively, union reduced patch PSNR by $2.799\pm0.381$ and $2.648\pm0.320$~dB on validation, and by $3.150\pm0.573$ and $3.037\pm0.432$~dB on test. Test pooled patch MSE rose by 72.9\% and 68.8\%, while full-frame PSNR fell by 0.089 and 0.085~dB.
+
+Overlapping splats can blur texture when both patches share geometry and opacity. Whole-object templates in \emph{Splat and Replace} can use complementary views of occluded parts and prune redundant splats during a longer fit.
+
+\Needspace{8\baselineskip}
+\section{Conclusion}
+Copying aligned Gaussians and letting them adapt with zero guidance gave the largest mean gain over matched refinement in the Stronghold sweep. The same setting improved test patch PSNR over both the baseline and matched refinement on all three captures. The strongest geometry-and-color example gained 2.59~dB over the baseline and 2.50~dB over matched refinement on a held-out view.
+
+We tested two Minecraft scenes with calibrated cameras. The sparse experiment showed how reduced coverage can change which receivers we find. The gains on well-matched patches suggest that better repeat verification and guidance tuned to each receiver's coverage could make those improvements more consistent.
+
+\balance
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}

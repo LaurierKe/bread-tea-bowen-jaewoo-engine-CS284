@@ -1,0 +1,102 @@
+% Mean patch PSNR changes computed from the end-to-end JSON score archives.
+\definecolor{gsgeometry}{HTML}{245D81}
+\definecolor{gscolor}{HTML}{A35326}
+\pgfplotsset{gamesplatsweep/.style={
+  width=\linewidth,height=36mm,scale only axis=false,
+  xmin=-.03,xmax=1.03,ymin=-.075,ymax=.94,
+  xtick={0,.2,.4,.6,.8,1},ytick={0,.2,.4,.6,.8},
+  xlabel={Guidance weight $\lambda$},
+  ylabel={Patch PSNR change (dB)},
+  tick label style={font=\footnotesize},label style={font=\footnotesize},
+  title style={font=\small},axis lines=left,ymajorgrids,grid style={black!12},
+  mark size=1.7pt,
+}}
+\begin{minipage}{.47\linewidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[gamesplatsweep,title={Validation}]
+\addplot[black!50,thin,no marks] coordinates {(-.03,0) (1.03,0)};
+\addplot[gscolor,thick,dashed,mark=square*] coordinates {
+  (0.0,0.6855)
+  (0.2,0.8445)
+  (0.4,0.8563)
+  (0.6,0.8589)
+  (0.8,0.8612)
+  (1.0,0.8630)
+};
+\addplot[gsgeometry,thick,dashed,mark=*] coordinates {
+  (0.0,0.6982)
+  (0.2,0.5708)
+  (0.4,0.5543)
+  (0.6,0.5412)
+  (0.8,0.5362)
+  (1.0,0.5307)
+};
+\addplot[gscolor,thick,solid,mark=square*] coordinates {
+  (0.0,-0.0093)
+  (0.2,0.1497)
+  (0.4,0.1615)
+  (0.6,0.1641)
+  (0.8,0.1664)
+  (1.0,0.1682)
+};
+\addplot[gsgeometry,thick,solid,mark=*] coordinates {
+  (0.0,0.3475)
+  (0.2,0.2201)
+  (0.4,0.2036)
+  (0.6,0.1906)
+  (0.8,0.1855)
+  (1.0,0.1800)
+};
+\end{axis}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}{.47\linewidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[gamesplatsweep,title={Test}]
+\addplot[black!50,thin,no marks] coordinates {(-.03,0) (1.03,0)};
+\addplot[gscolor,thick,dashed,mark=square*] coordinates {
+  (0.0,0.5726)
+  (0.2,0.6282)
+  (0.4,0.6402)
+  (0.6,0.6457)
+  (0.8,0.6496)
+  (1.0,0.6519)
+};
+\addplot[gsgeometry,thick,dashed,mark=*] coordinates {
+  (0.0,0.6134)
+  (0.2,0.5194)
+  (0.4,0.5140)
+  (0.6,0.5083)
+  (0.8,0.5063)
+  (1.0,0.5051)
+};
+\addplot[gscolor,thick,solid,mark=square*] coordinates {
+  (0.0,-0.0040)
+  (0.2,0.0516)
+  (0.4,0.0636)
+  (0.6,0.0691)
+  (0.8,0.0730)
+  (1.0,0.0753)
+};
+\addplot[gsgeometry,thick,solid,mark=*] coordinates {
+  (0.0,0.2361)
+  (0.2,0.1421)
+  (0.4,0.1367)
+  (0.6,0.1310)
+  (0.8,0.1290)
+  (1.0,0.1278)
+};
+\end{axis}
+\end{tikzpicture}
+\end{minipage}\par\smallskip
+{\footnotesize
+\tikz[baseline=-.45ex]{\fill[gscolor] (0,-.04) rectangle (.08,.04);}
+Color only\qquad
+\tikz[baseline=-.45ex]{\fill[gsgeometry] (0,0) circle (1.65pt);}
+Geometry and color\qquad
+\tikz[baseline=-.45ex]{\draw[black!75,thick,dashed] (0,0)--(.55,0);}
+vs. baseline\qquad
+\tikz[baseline=-.45ex]{\draw[black!75,thick] (0,0)--(.55,0);}
+vs. control}
