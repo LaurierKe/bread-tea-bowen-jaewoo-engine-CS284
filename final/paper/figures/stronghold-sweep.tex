@@ -1,10 +1,10 @@
-% Mean patch PSNR changes computed from the end-to-end JSON score archives.
+% Mean patch PSNR changes computed from the camera-position split runs.
 \definecolor{gsgeometry}{HTML}{245D81}
 \definecolor{gscolor}{HTML}{A35326}
 \pgfplotsset{gamesplatsweep/.style={
   width=\linewidth,height=36mm,scale only axis=false,
-  xmin=-.03,xmax=1.03,ymin=-.075,ymax=.94,
-  xtick={0,.2,.4,.6,.8,1},ytick={0,.2,.4,.6,.8},
+  xmin=-.03,xmax=1.03,ymin=-.045,ymax=.69,
+  xtick={0,.2,.4,.6,.8,1},ytick={0,.2,.4,.6},
   xlabel={Guidance weight $\lambda$},
   ylabel={Patch PSNR change (dB)},
   tick label style={font=\footnotesize},label style={font=\footnotesize},
@@ -17,36 +17,36 @@
 \begin{axis}[gamesplatsweep,title={Validation}]
 \addplot[black!50,thin,no marks] coordinates {(-.03,0) (1.03,0)};
 \addplot[gscolor,thick,dashed,mark=square*] coordinates {
-  (0.0,0.6855)
-  (0.2,0.8445)
-  (0.4,0.8563)
-  (0.6,0.8589)
-  (0.8,0.8612)
-  (1.0,0.8630)
+  (0.0,0.1962)
+  (0.2,0.3041)
+  (0.4,0.3018)
+  (0.6,0.3012)
+  (0.8,0.3013)
+  (1.0,0.3011)
 };
 \addplot[gsgeometry,thick,dashed,mark=*] coordinates {
-  (0.0,0.6982)
-  (0.2,0.5708)
-  (0.4,0.5543)
-  (0.6,0.5412)
-  (0.8,0.5362)
-  (1.0,0.5307)
+  (0.0,0.4419)
+  (0.2,0.3135)
+  (0.4,0.3024)
+  (0.6,0.2971)
+  (0.8,0.2937)
+  (1.0,0.2923)
 };
 \addplot[gscolor,thick,solid,mark=square*] coordinates {
-  (0.0,-0.0093)
-  (0.2,0.1497)
-  (0.4,0.1615)
-  (0.6,0.1641)
-  (0.8,0.1664)
-  (1.0,0.1682)
+  (0.0,-0.0020)
+  (0.2,0.1059)
+  (0.4,0.1036)
+  (0.6,0.1030)
+  (0.8,0.1031)
+  (1.0,0.1030)
 };
 \addplot[gsgeometry,thick,solid,mark=*] coordinates {
-  (0.0,0.3475)
-  (0.2,0.2201)
-  (0.4,0.2036)
-  (0.6,0.1906)
-  (0.8,0.1855)
-  (1.0,0.1800)
+  (0.0,0.2457)
+  (0.2,0.1173)
+  (0.4,0.1061)
+  (0.6,0.1008)
+  (0.8,0.0975)
+  (1.0,0.0961)
 };
 \end{axis}
 \end{tikzpicture}
@@ -57,36 +57,36 @@
 \begin{axis}[gamesplatsweep,title={Test}]
 \addplot[black!50,thin,no marks] coordinates {(-.03,0) (1.03,0)};
 \addplot[gscolor,thick,dashed,mark=square*] coordinates {
-  (0.0,0.5726)
-  (0.2,0.6282)
-  (0.4,0.6402)
-  (0.6,0.6457)
-  (0.8,0.6496)
-  (1.0,0.6519)
+  (0.0,0.2519)
+  (0.2,0.3480)
+  (0.4,0.3486)
+  (0.6,0.3504)
+  (0.8,0.3510)
+  (1.0,0.3512)
 };
 \addplot[gsgeometry,thick,dashed,mark=*] coordinates {
-  (0.0,0.6134)
-  (0.2,0.5194)
-  (0.4,0.5140)
-  (0.6,0.5083)
-  (0.8,0.5063)
-  (1.0,0.5051)
+  (0.0,0.6087)
+  (0.2,0.4062)
+  (0.4,0.3943)
+  (0.6,0.3879)
+  (0.8,0.3857)
+  (1.0,0.3818)
 };
 \addplot[gscolor,thick,solid,mark=square*] coordinates {
-  (0.0,-0.0040)
-  (0.2,0.0516)
-  (0.4,0.0636)
-  (0.6,0.0691)
-  (0.8,0.0730)
-  (1.0,0.0753)
+  (0.0,0.0107)
+  (0.2,0.1068)
+  (0.4,0.1073)
+  (0.6,0.1092)
+  (0.8,0.1098)
+  (1.0,0.1100)
 };
 \addplot[gsgeometry,thick,solid,mark=*] coordinates {
-  (0.0,0.2361)
-  (0.2,0.1421)
-  (0.4,0.1367)
-  (0.6,0.1310)
-  (0.8,0.1290)
-  (1.0,0.1278)
+  (0.0,0.3722)
+  (0.2,0.1697)
+  (0.4,0.1577)
+  (0.6,0.1514)
+  (0.8,0.1492)
+  (1.0,0.1453)
 };
 \end{axis}
 \end{tikzpicture}
