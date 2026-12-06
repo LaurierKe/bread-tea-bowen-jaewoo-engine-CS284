@@ -304,4 +304,26 @@ Transfer depends on finding a repeat with enough observations to verify it. Bett
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
 
+\appendix
+\section{Reflection}
+\paragraph{Challenges.}
+We had to decide how much of each scene to capture. Covering a larger area meant collecting more images and waiting longer for training. Too few views left us with a baseline that was hard to refine. We kept the captured areas small enough to cover well and still had time to run the experiments.
+
+We needed to find repeats even when one copy was hard to see. Strict matching thresholds could reject the patches we most wanted to refine. Loose thresholds could pair patches with different textures. We tuned the thresholds to keep plausible matches with poorly observed patches and checked them in reserved training views before transferring detail.
+
+MineSplat takes several pictures at each location, facing a different direction each time. We originally split the images one at a time, so some validation and test views shared locations with training views. We fixed the split to evaluate at unseen locations. That changed the training sets too, so we retrained the baselines, reran refinement, and recomputed all the reported results.
+
+\paragraph{Lessons learned.}
+The sparse runs taught us that the patches with the most room to improve can be the hardest to match. We had expected weaker reconstructions to give us more opportunities for transfer. We would now weigh how much detail is missing alongside how confidently we can find a donor before deciding where to refine.
+
+Designing the evaluation taught us to ask what a gain actually tells us. The main comparison in \emph{Splat and Replace} used different training budgets, which made it hard to tell how much sharing helped. We gave our control the same number of refinement steps so we could see what extra training would achieve on its own. The split bug also made us check what the model had already seen before interpreting its test scores. The gains we saw after fixing the split gave us more confidence that transfer helps when the camera moves to a new location.
+
+\section{Member contributions}
+All members contributed in some way to every part of the project. Each member also made notable individual contributions.
+
+Jameson Liu designed and implemented the core methods for repeat matching, splat assignment, texture transfer, and refinement. Laurier Ke helped develop the evaluation pipeline and fixed a bug in the training, validation, and test splits. Justin Lee chose the Stronghold and Dawn Winery scenes and collected all of the images and camera poses used for training and evaluation. Jonathan Cao ran most of the experiments, including refinement and held-out evaluation runs across transfer settings and their matched controls.
+
+\section{AI statement}
+We used AI agents to assist with writing code and proofreading the paper. The research ideas and interpretations of the results are our own.
+
 \end{document}
