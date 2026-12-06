@@ -8,9 +8,9 @@
 \pgfplotsset{compat=1.18}
 \settopmatter{authorsperrow=4}
 \setcounter{dbltopnumber}{2}
-\setlength{\textfloatsep}{11pt plus 2pt minus 2pt}
-\setlength{\dbltextfloatsep}{11pt plus 2pt minus 2pt}
-\setlength{\dblfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{6pt plus 2pt minus 2pt}
 \setcopyright{none}
 
 \newcommand{\GameSplatSite}{https://laurierke.github.io/bread-tea-bowen-jaewoo-engine-CS284/}
@@ -93,7 +93,7 @@ In GameSplat (Fig.~\ref{fig:pipeline}), we fit a Splatfacto model~\cite{splatfac
 
 We chose Minecraft for our experiments because MineSplat~\cite{minesplat} lets us export clean images and accurate camera poses directly from the game. We evaluate our method on a Minecraft stronghold (Stronghold) and a Minecraft recreation of Dawn Winery from \emph{Genshin Impact} (Winery). We also test it on a sparser version of the Stronghold capture.
 
-We contribute a method for finding and aligning repeated texture patches automatically, at a finer scale than the whole objects labeled by hand in \emph{Splat and Replace}. Our matched refinement control isolates what transfer adds beyond extra training by refining the original receiver splats on the same views for the same number of updates. Geometry-and-color transfer at zero guidance gave the largest gains in the Stronghold sweep and improved test patch PSNR over both the baseline and matched refinement in all three captures.
+We contribute a method for finding and aligning repeated texture patches automatically, at a finer scale than the whole objects labeled by hand in \emph{Splat and Replace}. Our matched refinement control isolates what transfer adds beyond extra training by refining the original receiver splats on the same views for the same number of updates. Geometry-and-color transfer with a guidance weight of zero gave the largest gains in the Stronghold sweep and improved test patch PSNR over both the baseline and matched refinement in all three captures.
 
 \section{Method}
 \subsection{Capture and baseline}
@@ -175,6 +175,31 @@ Let $E(X)=\operatorname{mean}[(X-X^\star)^2]$ average over all scalar entries of
 \]
 Here $C_{>0}$ contains the higher SH coefficients, $\ell$ the log-scales, and $\boldsymbol\mu/r$ the centers divided by their receiver patch radii. For each of the $N$ donor copies, $\hat{\mathbf q}_i$ and $\hat{\mathbf q}_i^\star$ are the current and initial unit quaternions. The minimum accounts for the two signs of the same rotation. Opacities remain free to change.
 
+To measure what transfer adds beyond extra training, we run a matched refinement control for each transfer method. Starting from the unedited baseline checkpoint, we refine only the original receiver splats using Splatfacto's image loss alone. The control uses the same 2,000 updates and the same sequence of training views as the corresponding transfer run.
+
+\subsection{Shared-template refinement}
+We adapt the shared template from \emph{Splat and Replace}~\cite{splat-and-replace} to repeated texture patches. We start from the same verified candidate pairs as transfer and select pairs with enough splats on both sides. Each splat can belong to only one patch, and selected pairs must occupy separate regions. For each selected pair, we move the receiver splats into donor coordinates and combine both sets into one template. A copy replaces each original patch, so observations of either patch can refine the shared splats. The copies share geometry and opacity. To allow for differences in appearance, we use 0.8 times the shared SH coefficients plus 0.2 times each copy's own offsets. We initialize the shared coefficients from the combined splats and the offsets at zero. We optimize the receiver's rotation and translation at a fixed scale and rotate its directional color with it.
+
+As in donor-to-receiver refinement, we freeze the background and run 2,000 updates. We fit on full training images using the sum of the image loss and a color-offset penalty.
+\[
+  \mathcal{L}=\mathcal{L}_{\rm image}+0.0005\,\mathcal{L}_{\rm offset},
+  \qquad
+  \mathcal{L}_{\rm offset}=\frac{1}{T}\sum_{t=1}^{T}\operatorname{mean}(|O_t|).
+\]
+For each of the $T$ templates, we average the absolute base-color offsets $|O_t|$ over both copies, all splats, and all three color channels.
+
+Because the shared template replaces both patches, we refine both original patches independently in the matched control (Section~\ref{sec:local-refinement}). We keep the splat count fixed once we form the template.
+
+\section{Experiments}
+\subsection{Evaluation}
+\begin{figure}[!b]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/evaluation-pipeline.pdf}
+  \caption{Matched evaluation for donor-to-receiver transfer.}
+  \Description{The baseline leads to patch selection and splits into transfer with refinement and matched refinement. Dashed arrows point from the transferred result to the baseline and the matched control.}
+  \label{fig:eval-pipeline}
+\end{figure}
+
 \begin{figure*}[t]
   \centering
   \input{figures/stronghold-sweep.tex}
@@ -219,28 +244,11 @@ Here $C_{>0}$ contains the higher SH coefficients, $\ell$ the log-scales, and $\
   \label{fig:examples}
 \end{figure*}
 
-To measure what transfer adds beyond extra training, we run a matched refinement control for each transfer method. Starting from the unedited baseline checkpoint, we refine only the original receiver splats using Splatfacto's image loss alone. The control uses the same 2,000 updates and the same sequence of training views as the corresponding transfer run.
-
-\subsection{Shared-template refinement}
-We adapt the shared template from \emph{Splat and Replace}~\cite{splat-and-replace} to repeated texture patches. We start from the same verified candidate pairs as transfer and select pairs with enough splats on both sides. Each splat can belong to only one patch, and selected pairs must occupy separate regions. For each selected pair, we move the receiver splats into donor coordinates and combine both sets into one template. A copy replaces each original patch, so observations of either patch can refine the shared splats. The copies share geometry and opacity. To allow for differences in appearance, we use 0.8 times the shared SH coefficients plus 0.2 times each copy's own offsets. We initialize the shared coefficients from the combined splats and the offsets at zero. We optimize the receiver's rotation and translation at a fixed scale and rotate its directional color with it.
-
-As in donor-to-receiver refinement, we freeze the background and run 2,000 updates. We fit on full training images using the sum of the image loss and a color-offset penalty.
-\[
-  \mathcal{L}=\mathcal{L}_{\rm image}+0.0005\,\mathcal{L}_{\rm offset},
-  \qquad
-  \mathcal{L}_{\rm offset}=\frac{1}{T}\sum_{t=1}^{T}\operatorname{mean}(|O_t|).
-\]
-For each of the $T$ templates, we average the absolute base-color offsets $|O_t|$ over both copies, all splats, and all three color channels.
-
-Because the shared template replaces both patches, we refine both original patches independently in the matched control (Section~\ref{sec:local-refinement}). We keep the splat count fixed once we form the template.
-
-\section{Experiments}
-\subsection{Evaluation}
 We split each capture into training, validation, and test views. Stronghold has 1,944 training, 336 validation, and 312 test images at $1920\times1080$. Sparse Stronghold has 1,215, 210, and 195 images at $960\times540$. Winery has 935, 182, and 131 images at $1920\times1080$. For each capture, we trained one 30,000-step baseline with seed 42 and ran patch discovery through refinement with seeds 42, 43, and 44. Within each seed, both transfers started from the same verified matches, and all guidance weights for a given transfer used the same initialization and matched control.
 
 We report validation and test scores for the Stronghold sweep and use the test split for final evaluation.
 
-We project each patch into held-out views near its supporting training cameras. In each view, we merge the masks and compute one patch PSNR over their pixels, then average over views with at least 32 valid mask pixels. Pooled RGB MSE weights valid mask pixels equally across views. For full frames, we average PSNR across all held-out views. Within each comparison, we score the method, its matched control, and the baseline on identical masks. We report mean paired changes across seeds, with sample standard deviations where shown.
+We project each patch's 3D landmarks into the held-out image and use their outline to make the scoring mask. For each patch, we consider views near its supporting training cameras. In each view, we merge the masks and compute one patch PSNR over their pixels, then average over views with at least 32 valid mask pixels. Pooled RGB MSE weights valid mask pixels equally across views. For full frames, we average PSNR across all held-out views. Within each comparison, we score the method, its matched control, and the baseline on identical masks (Fig.~\ref{fig:eval-pipeline}). We report mean paired changes across seeds, with sample standard deviations where shown.
 
 \subsection{Stronghold guidance sweep}
 On both splits, geometry-and-color transfer gave its largest gains at zero guidance, while color-only transfer benefited from a positive weight. We swept $\lambda$ from 0 to 1 in increments of 0.2 (Fig.~\ref{fig:sweep} and Table~\ref{tab:sweep}). For geometry and color, the pipeline selected 9--17 receiver patches per seed. At $\lambda=0$, test patch PSNR improved by $0.609\pm0.170$~dB over the baseline and $0.372\pm0.074$~dB over matched refinement. Test pooled patch MSE dropped by 10.32\% and 6.34\%, respectively. The lower gains with positive weights suggest that the added splats benefited from being free to adapt.
