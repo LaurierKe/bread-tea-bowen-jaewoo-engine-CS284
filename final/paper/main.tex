@@ -6,7 +6,7 @@
 
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
-\settopmatter{authorsperrow=4}
+\settopmatter{authorsperrow=4,printfolios=true}
 \setcounter{dbltopnumber}{2}
 \setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
 \setlength{\dbltextfloatsep}{7pt plus 2pt minus 2pt}
@@ -68,7 +68,7 @@ Code is available at \projectlink{\GameSplatCode}{\nolinkurl{github.com/Jameson-
 \begin{teaserfigure}
   \centering
   \includegraphics[width=.94\textwidth]{figures/pipeline.pdf}
-  \caption{From calibrated game images, we fit an initial Gaussian splat and find patches that share a texture. In the version shown, we initialize refinement by copying aligned Gaussians from the better-sampled patch into the receiving patch.}
+  \caption{From calibrated game images, we fit an initial Gaussian splat and find patches that share a texture. In one method, we initialize refinement by copying aligned Gaussians from the better-sampled patch into the receiving patch.}
   \Description{Five steps show MineSplat capture, a Splatfacto baseline, repeated-patch matching, donor splat transfer, and further training with splats outside the receiving patch frozen.}
   \label{fig:pipeline}
 \end{teaserfigure}
@@ -79,17 +79,17 @@ Code is available at \projectlink{\GameSplatCode}{\nolinkurl{github.com/Jameson-
 \section{Introduction}
 Video games often reuse a single texture asset across many surfaces. For example, two corridor walls can share a stone-brick texture, with one captured up close and the other from afar.
 
-In 3D Gaussian splatting, the training loss compares rendered images with captured views. Fine texture detail can be hard to see from afar, so a blurry reconstruction can still fit the training images. Texture reuse gives us a prior for recovering that detail. Because the walls share a texture, the pattern visible on the nearby wall tells us what detail to expect on the distant one. Transferring that detail could make the distant wall look sharper in held-out views. For instance, a held-out camera may see the distant wall up close, where transferring that detail could make the rendering sharper.
+In 3D Gaussian splatting, the training loss compares rendered images with captured views. Fine texture detail can be hard to see from afar, so a blurry reconstruction can still fit the training images. Texture reuse gives us a prior for recovering that detail. Because the walls share a texture, the pattern visible on the nearby wall tells us what detail to expect on the distant one. Transferring that detail could make the distant wall look sharper in held-out views. For instance, a held-out camera may see the distant wall up close, where finer details would matter.
 
 In single-image super-resolution, Huang et al.~\cite{huang2015self-exemplars} recover fine detail by matching patches to larger copies in the same image, accounting for changes in perspective. To render new viewpoints from sparse captures, Rodriguez et al.~\cite{rodriguez2018facades} align manually selected windows and pool their views to reconstruct a shared mesh.
 
-In \emph{Splat and Replace}, Violante et al.~\cite{splat-and-replace} reconstruct repeated objects with a shared Gaussian template. A person must manually label each instance with one click. The authors align the instances using MASt3R image matches and rendered depth, then refine the template on views of all instances to recover occluded geometry and fine detail. Their main evaluation compares the full method with standard and regularized 3D Gaussian splatting baselines on held-out views. However, template refinement gives their method a larger total training budget than the baselines, so the comparison cannot isolate the effect of sharing.
+In \emph{Splat and Replace}, Violante et al.~\cite{splat-and-replace} reconstruct repeated objects with a shared Gaussian template. A person must manually label each instance with a click. The authors align the instances using MASt3R image matches and rendered depth, then refine the template on views of all instances to recover occluded geometry and fine detail. Their main evaluation compares the full method with standard and regularized 3D Gaussian splatting baselines on held-out views. However, template refinement gives their method a larger total training budget than the baselines, so the comparison cannot isolate the effect of sharing.
 
 Their shared-template approach may be better suited to recovering missing object geometry than to sharpening fine surface detail. We focus on repeated surface textures in games. A texture can recur on objects with different shapes, so the shared region may be a small patch. We ask whether detail from a clearly observed copy improves a poorly observed patch on held-out views, beyond the gains from extra refinement.
 
 If the original splats are small enough to represent the texture, color-only transfer may recover fine detail by changing their base color, the part shared across viewing directions. Where broader splats blur several features together, geometry-and-color transfer may help by copying the positions and shapes of finer splats as well. We test both methods to see whether color alone is sufficient and whether adding geometry gives larger gains. Even a good match can have slight differences in alignment or appearance. Using the transfer to initialize refinement gives the splats room to adapt to the receiving views, while a penalty on changes to the transferred values may preserve detail those views barely resolve.
 
-In GameSplat (Fig.~\ref{fig:pipeline}), we fit a Splatfacto model~\cite{splatfacto} from calibrated game images, align repeated patches in 3D, and identify the splats that contribute to each patch. The better-sampled patch is the donor, and the copy we refine is the receiver. We test both transfers across guidance weights. We also adapt the shared-template approach from \emph{Splat and Replace} and compare it with fitting the patches independently.
+In GameSplat (Fig.~\ref{fig:pipeline}), we fit a Splatfacto model~\cite{splatfacto} from calibrated game images, align repeated patches in 3D, and identify the splats that contribute to each patch. The better-sampled patch is the donor, and the copy we refine is the receiver. We sweep guidance weights for both transfers and also try \emph{Splat and Replace}'s shared template. We compare all three methods with matched controls that refine the same patches independently.
 
 We chose Minecraft for our experiments because an existing mod, MineSplat~\cite{minesplat}, lets us export clean images and accurate camera poses directly from the game. We evaluate our method on a Minecraft stronghold (Stronghold) and Emmrys's Minecraft recreation of \emph{Genshin Impact}'s Dawn Winery~\cite{dawn-winery} (Winery). We also test it on a sparser version of the Stronghold capture.
 
@@ -248,17 +248,17 @@ We split each capture into training, validation, and test views. Stronghold has 
 
 We report validation and test scores for the Stronghold sweep and use the test split for final evaluation.
 
-We project each patch's 3D landmarks into the held-out image and use their outline to make the scoring mask. For each patch, we consider views near its supporting training cameras. In each view, we merge the masks and compute one patch PSNR over their pixels, then average over views with at least 32 valid mask pixels. Pooled RGB MSE weights valid mask pixels equally across views. For full frames, we average PSNR across all held-out views. Within each comparison, we score the method, its matched control, and the baseline on identical masks (Fig.~\ref{fig:eval-pipeline}). We report mean paired changes across seeds, with sample standard deviations where shown.
+We project each patch's 3D landmarks into the held-out image and use their outline to make the scoring mask. For each patch, we consider views near its supporting training cameras. We merge the masks of all visible patches in each view and compute one PSNR over the combined region. We average across views with at least 32 valid mask pixels. Pooled RGB MSE weights valid mask pixels equally across views. For full frames, we average PSNR across all held-out views. Within each comparison, we score the method, its matched control, and the baseline on identical masks (Fig.~\ref{fig:eval-pipeline}). We report mean paired changes across seeds, with sample standard deviations where shown.
 
 \subsection{Stronghold guidance sweep}
 On both splits, geometry-and-color transfer gave its largest gains at zero guidance, while color-only transfer benefited from a positive weight. We swept $\lambda$ from 0 to 1 in increments of 0.2 (Fig.~\ref{fig:sweep} and Table~\ref{tab:sweep}). For geometry and color, the pipeline selected 9--17 receiver patches per seed. At $\lambda=0$, test patch PSNR improved by $0.609\pm0.170$~dB over the baseline and $0.372\pm0.074$~dB over matched refinement. Test pooled patch MSE dropped by 10.32\% and 6.34\%, respectively. The lower gains with positive weights suggest that the added splats benefited from being free to adapt.
 
 For color-only transfer, 3--10 receiver patches were selected per seed. At $\lambda=0.2$, the weight chosen on validation, test patch PSNR improved by $0.348\pm0.382$~dB over the baseline and $0.107\pm0.053$~dB over matched refinement. Gains varied little across positive weights. A small penalty may help retain blended colors when receiver views barely resolve them.
 
-Blending base colors starts with the original splat footprints, which can already blur nearby details. Copying donor splats adds finer primitives that can represent those details. The selected receivers differed between methods, and copying splats increases the splat count. Because the edited patches occupy a small part of each frame, geometry-and-color transfer at zero guidance improved mean full-frame PSNR by 0.0016~dB over the baseline and 0.0009~dB over matched refinement.
+The finer splats added by geometry-and-color transfer may explain its larger gains. Blending base colors starts from the original splat footprints, which can blur details that the finer donor splats can represent. Because the edited patches occupy a small part of each frame, geometry-and-color transfer at zero guidance improved mean full-frame PSNR by 0.0016~dB over the baseline and 0.0009~dB over matched refinement.
 
 \subsection{Sparse inputs and a second scene}
-Geometry-and-color transfer at zero guidance gave the largest mean patch PSNR gain over matched refinement on the Stronghold validation views. We therefore tested this setting on Sparse Stronghold and Winery (Table~\ref{tab:sparse-winery}). For Sparse Stronghold, we reduced the capture from 2,592 to 1,620 images and halved the image width and height. We adjusted the intrinsics, retrained Splatfacto, and reran patch discovery.
+Geometry-and-color transfer at zero guidance gave the largest mean patch PSNR gain over matched refinement on the Stronghold validation views. We therefore tested this setting on Sparse Stronghold and Winery (Table~\ref{tab:sparse-winery}). For Sparse Stronghold, we reduced the capture from 2,592 to 1,620 images and halved the image width and height, leaving 15.6\% of the original pixels. We adjusted the intrinsics, retrained Splatfacto, and reran patch discovery.
 
 \begin{table}[t]
   \caption{Test results for geometry and color at $\lambda=0$. Entries are means and sample standard deviations across three seeds.}
@@ -281,25 +281,23 @@ Geometry-and-color transfer at zero guidance gave the largest mean patch PSNR ga
   \end{tabular*}
 \end{table}
 
-We expected larger gains because the sparse baseline left more detail to recover. We were surprised that mean test gains fell to 0.334~dB over the baseline and 0.231~dB over matched refinement. Fewer, lower-resolution views also make repeats harder to find and verify, so some patches with the most room to improve may have gone unselected.
-
-At both resolutions, discovery stopped at the cap of 90 verified pairs per seed. Only 4 of the 36 receivers selected at full resolution were near a receiver selected in the sparse run for the same seed. We counted patches as nearby when their centers were less than 0.65 times the sum of their radii apart.
+We expected larger gains because the sparse baseline left more detail to recover. We were surprised that mean test gains fell to 0.334~dB over the baseline and 0.231~dB over matched refinement. We suspect fewer, lower-resolution views made repeats harder to find and verify, so some patches with the most room to improve may have gone unselected. Only 4 of the 36 receivers selected at full resolution had a counterpart in roughly the same location in the sparse run for the same seed.
 
 For sparse patches with a good match, we still expected some large gains because a donor could supply detail that the receiver's training views barely resolved. The largest single-view test gain over matched refinement came from a mossy stone-brick patch in Sparse Stronghold (Fig.~\ref{fig:examples}). Transfer sharpened the moss pattern and raised patch PSNR by 4.62~dB over the baseline and 4.29~dB over matched refinement.
 
-For Winery, we center-cropped the images to $1920\times1080$ and updated the intrinsics. One or two receiver patches were selected per seed. Test patch PSNR improved by $0.784\pm0.041$~dB over the baseline and $0.523\pm0.269$~dB over matched refinement.
+For Winery, one or two receiver patches were selected per seed. Test patch PSNR improved by $0.784\pm0.041$~dB over the baseline and $0.523\pm0.269$~dB over matched refinement.
 
 \subsection{Shared-template refinement}
 On Stronghold, we scored both patches in the 11--16 pairs selected per seed. With the shared template, validation patch PSNR was $4.630\pm0.258$~dB lower than the baseline and $4.921\pm0.261$~dB lower than the matched control. The test drops were $5.252\pm0.334$ and $5.599\pm0.285$~dB, respectively. Test pooled patch MSE rose by 204.3\% and 218.4\%, while full-frame PSNR fell by 0.063 and 0.064~dB.
 
 In \emph{Splat and Replace}, views of one object can supply geometry hidden in another. Our baseline already reconstructs both surfaces, so the main opportunity is to recover fine texture detail. The shared template places both sets of splats on each surface. We suspect that where they overlap, small differences in position or color can blur details such as the edges between bricks.
 
-The donor copies in geometry-and-color transfer also overlap the receiver splats. Low initial opacity limits their effect on the patch. At zero guidance, refinement can move the copies into better alignment and lower the opacity of those that fit the receiver views poorly.
+The donor copies in geometry-and-color transfer also overlap the receiver splats. However, low initial opacity limits their effect on the patch. At zero guidance, refinement can move the copies into better alignment and lower the opacity of those that fit the receiver views poorly.
 
 \section{Conclusion}
 The gains over the baseline and matched refinement on held-out views suggest that repeated textures are a useful prior for detail the receiver's training images barely resolve. Fine donor splats provide a starting point for that detail, and at zero guidance their positions and colors can adapt to the receiving patch. This setting improved selected patches in all three captures. The strongest test example, a mossy stone-brick patch in Sparse Stronghold, gained 4.62~dB over the baseline and 4.29~dB over matched refinement. However, the edits cover a small part of each frame, so even gains of this size make little difference to full-frame PSNR.
 
-Transfer depends on finding a repeat with enough observations to verify it. Better matching on sparse views could help us refine patches with more detail to recover. We could test other transfer methods and choose guidance per patch to account for differences in alignment and receiver detail. We reduced view count and resolution together. Varying them independently would clarify their effects. Testing more scenes and more games would help show whether the findings extend beyond the two Minecraft scenes we studied.
+Transfer depends on finding a repeat with enough observations to verify it. Better matching on sparse views could help us refine patches with more detail to recover. We could test other transfer methods and choose guidance per patch to account for differences in alignment and receiver detail. We also reduced view count and resolution together. Varying them independently would clarify their effects. Testing more scenes and more games would help show whether the findings extend beyond the two Minecraft scenes we studied.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
@@ -308,21 +306,21 @@ Transfer depends on finding a repeat with enough observations to verify it. Bett
 \appendix
 \section{Reflection}
 \paragraph{Challenges.}
-We had to decide how much of each scene to capture. Covering a larger area meant collecting more images and waiting longer for training. Too few views left us with a baseline that was hard to refine. We kept the captured areas small enough to cover well and still had time to run the experiments.
+We had to decide how much of each scene to capture. To cover a larger area, we needed more images and longer training runs. With too few views, we had a baseline that was hard to refine. We kept the captured areas small enough to cover well in the time we had for the experiments.
 
-We needed to find repeats even when one copy was hard to see. Strict matching thresholds could reject the patches we most wanted to refine. Loose thresholds could pair patches with different textures. We tuned the thresholds to keep plausible matches with poorly observed patches and checked them in reserved training views before transferring detail.
+We needed to find repeats even when one copy was hard to see. With strict matching thresholds, we could miss the patches we most wanted to refine. With loose thresholds, we could match patches with different textures. We tuned the thresholds and checked candidate matches in reserved training views before transferring detail.
 
-MineSplat takes several pictures at each location, facing a different direction each time. We originally split the images one at a time, so some validation and test views shared locations with training views. We fixed the split to evaluate at unseen locations. That changed the training sets too, so we retrained the baselines, reran refinement, and recomputed all the reported results.
+We used MineSplat to capture several images in different directions at each location. When we split the images individually, we ended up with some camera locations shared between training and evaluation. We corrected the split to evaluate at unseen locations. With different training views, we had to retrain the baselines, rerun refinement, and recompute all the reported results.
 
 \paragraph{Lessons learned.}
-The sparse runs taught us that the patches with the most room to improve can be the hardest to match. We had expected weaker reconstructions to give us more opportunities for transfer. We would now weigh how much detail is missing alongside how confidently we can find a donor before deciding where to refine.
+From the sparse runs, we learned that patches with the most room to improve can be the hardest to match. We had expected more opportunities for transfer with a weaker reconstruction. When choosing where to refine, we would now consider how much detail is missing and how confidently we can find a donor.
 
-Designing the evaluation taught us to ask what a gain actually tells us. The main comparison in \emph{Splat and Replace} used different training budgets, which made it hard to tell how much sharing helped. We gave our control the same number of refinement steps so we could see what extra training would achieve on its own. The split bug also made us check what the model had already seen before interpreting its test scores. The gains we saw after fixing the split gave us more confidence that transfer helps when the camera moves to a new location.
+We learned to ask what we could conclude from a higher score. The authors of \emph{Splat and Replace} used different training budgets in their main comparison, so we found it hard to judge how much sharing contributed. We gave our control the same refinement budget to see what we could gain from extra training alone. After fixing the split issue, we were more confident that transfer helped at new camera locations.
 
 \section{Member contributions}
 All members contributed in some way to every part of the project. Each member also made notable individual contributions.
 
-Jameson Liu designed and implemented the core methods for repeat matching, splat assignment, texture transfer, and refinement. Laurier Ke helped develop the evaluation pipeline and fixed a bug in the training, validation, and test splits. Justin Lee chose the Stronghold and Dawn Winery scenes and collected all of the images and camera poses used for training and evaluation. Jonathan Cao ran most of the experiments, including refinement and held-out evaluation runs across transfer settings and their matched controls.
+Jameson Liu designed and implemented the core methods for repeat matching, splat assignment, texture transfer, and refinement. Laurier Ke helped develop the evaluation pipeline and resolved an issue with the training, validation, and test splits. Justin Lee chose the Stronghold and Dawn Winery scenes and collected all of the images and camera poses used for training and evaluation. Jonathan Cao ran most of the experiments, including refinement and held-out evaluation runs across transfer settings and their matched controls.
 
 \section{AI statement}
 We used AI agents to assist with writing code and proofreading the paper. The research ideas and interpretations of the results are our own.
