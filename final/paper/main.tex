@@ -29,7 +29,7 @@
 \newcommand{\resultpanel}[4]{%
   \begin{minipage}[b]{#1}
     \centering\footnotesize
-    \includegraphics[width=\linewidth,height=75pt,keepaspectratio]{figures/#2}\par\smallskip
+    \includegraphics[width=\linewidth,height=65pt,keepaspectratio]{figures/#2}\par\smallskip
     \strut#3\par\strut#4
   \end{minipage}%
 }
@@ -83,7 +83,7 @@ In 3D Gaussian splatting, the training loss compares rendered images with captur
 
 In single-image super-resolution, Huang et al.~\cite{huang2015self-exemplars} recover fine detail by matching patches to larger copies in the same image, accounting for changes in perspective. To render new viewpoints from sparse captures, Rodriguez et al.~\cite{rodriguez2018facades} align manually selected windows and pool their views to reconstruct a shared mesh.
 
-In \emph{Splat and Replace}, Violante et al.~\cite{splat-and-replace} reconstruct repeated objects in 3D Gaussian splatting with a shared template. A person must manually label which objects belong together by clicking once on each instance. The authors align the labeled instances using MASt3R image matches and depth from splat renders, then refine the template using views of every instance to recover occluded geometry and fine detail. In their main evaluation, they compare the full pipeline with standard and regularized 3D Gaussian splatting baselines on held-out views. However, refining the shared template after the initial scene fit gives the full pipeline a larger total training budget than those baselines. This comparison is therefore insufficient to isolate the effect of sharing across instances.
+In \emph{Splat and Replace}, Violante et al.~\cite{splat-and-replace} reconstruct repeated objects with a shared Gaussian template. A person must manually label each instance with one click. The authors align the instances using MASt3R image matches and rendered depth, then refine the template on views of all instances to recover occluded geometry and fine detail. Their main evaluation compares the full method with standard and regularized 3D Gaussian splatting baselines on held-out views. However, template refinement gives their method a larger total training budget than the baselines, so the comparison cannot isolate the effect of sharing.
 
 Their shared-template approach may be better suited to recovering missing object geometry than to sharpening fine surface detail. We focus on repeated surface textures in games. A texture can recur on objects with different shapes, so the shared region may be a small patch. We ask whether detail from a clearly observed copy improves a poorly observed patch on held-out views, beyond the gains from extra refinement.
 
@@ -304,6 +304,7 @@ Transfer depends on finding a repeat with enough observations to verify it. Bett
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
 
+\clearpage
 \appendix
 \section{Reflection}
 \paragraph{Challenges.}
